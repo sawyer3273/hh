@@ -1,0 +1,16 @@
+node_modules/
+dist/
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+.env
+.env.*
+!.env.example
+backups/
+coverage/
+*.log
+.DS_Store
+.vscode/
+.idea/

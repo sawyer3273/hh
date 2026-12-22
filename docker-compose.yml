@@ -1,0 +1,63 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        # необязательное зеркало npm: NPM_REGISTRY=https://registry.npmmirror.com docker compose build
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/hh.db
+      MIGRATIONS_DIR: /app/server/drizzle
+      WEB_DIST_DIR: /app/web
+      PORT: 8000
+      HOST: 0.0.0.0
+    volumes:
+      - hh-data:/data
+    expose:
+      - '8000'
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    ports:
+      - '${HTTP_PORT:-80}:${HTTP_PORT:-80}'
+      - '${HTTPS_PORT:-443}:${HTTPS_PORT:-443}'
+      - '${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+# MTU ниже 1500: если на хосте поднят WireGuard/VPN (mtu 1420), контейнеры
+# иначе получают MSS под 1500 и большие ответы hh.ru зависают (Connect Timeout).
+networks:
+  default:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: 1380
+
+volumes:
+  hh-data:
+  caddy-data:
+  caddy-config:

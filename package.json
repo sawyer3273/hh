@@ -1,0 +1,33 @@
+{
+  "name": "hh-tracker",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/web"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @hh/shared",
+    "dev:server": "npm run build:shared && npm run dev -w @hh/server",
+    "dev:web": "npm run dev -w @hh/web",
+    "build": "npm run build:shared && npm run build -w @hh/web && npm run build -w @hh/server",
+    "start": "npm run start -w @hh/server",
+    "test": "npm run build:shared && npm run test -w @hh/server",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "db:generate": "npm run db:generate -w @hh/server",
+    "seed": "npm run seed -w @hh/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-vue": "^10.14.0",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}
