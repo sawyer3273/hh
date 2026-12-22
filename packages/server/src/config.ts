@@ -1,13 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_USER_AGENT } from '@hh/shared';
 
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Куда смотреть в поисках .env: сначала в cwd, потом в корне репозитория.
+ * `npm run dev -w @hh/server` запускает процесс с cwd=packages/server, а .env лежит в корне.
+ */
+export function dotEnvCandidates(cwd: string = process.cwd()): string[] {
+  return [path.resolve(cwd, '.env'), path.resolve(MODULE_DIR, '../../../.env')];
+}
+
 /** Подхватывает .env для локального запуска без Docker (в Docker переменные приходят из окружения). */
-export function loadDotEnvIfExists(file = '.env'): void {
-  try {
-    if (fs.existsSync(file)) process.loadEnvFile(file);
-  } catch {
-    // .env необязателен
+export function loadDotEnvIfExists(file?: string): void {
+  const candidates = file ? [file] : dotEnvCandidates();
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        process.loadEnvFile(candidate);
+        return;
+      }
+    } catch {
+      // .env необязателен
+    }
   }
 }
 
