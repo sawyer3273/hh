@@ -17,21 +17,22 @@ export const SEED_PARSERS: SeedParser[] = [
     name: 'Fullstack Node.js',
     slug: 'fullstack-node',
     text: 'Fullstack Node.js',
-    extraParams: { search_field: 'name', schedule: 'remote' },
-    excludeWords: ['1С'],
+    // Как в поиске hh.ru по всему объявлению, без фильтра графика и стоп-слов.
+    extraParams: {},
+    excludeWords: [],
   },
   {
     name: 'Vue.js',
     slug: 'vue',
     text: 'Vue.js',
-    extraParams: { search_field: 'name', schedule: 'remote' },
+    extraParams: { },
     excludeWords: [],
   },
   {
     name: 'Nuxt',
     slug: 'nuxt',
     text: 'Nuxt',
-    extraParams: { search_field: 'name', schedule: 'remote' },
+    extraParams: { },
     excludeWords: [],
   },
 ];
