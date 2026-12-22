@@ -50,6 +50,56 @@ docker compose logs -f app
 - Данные (SQLite и бэкапы) лежат в volume `hh-data` (`/data` в контейнере).
 - Порты Caddy снаружи задаются `HTTP_PORT`/`HTTPS_PORT` (по умолчанию 80/443). Если 80/443 на машине заняты, в `.env` укажите `HTTP_PORT=8080` и `HTTPS_PORT=8443` — сайт откроется на `https://localhost:8443` (http://localhost:8080 редиректит туда же). На VPS эти переменные не нужны.
 
+### Деплой на VPS (Timeweb) рядом с другим сайтом
+Порт 8000 приложения наружу не публикуется (в compose только `expose`), поэтому уже работающий на хосте сервис на `:8000` не мешает. Наружу смотрят только порты Caddy (`HTTP_PORT`/`HTTPS_PORT`, по умолчанию 80/443).
+
+1. Проверить, что 80/443 свободны: `ss -ltnp | grep -E ':(80|443)\b'`.
+2. Установить Docker и compose-плагин, если ещё нет: `curl -fsSL https://get.docker.com | sh`.
+3. В каталоге проекта: `cp .env.example .env`, задать `APP_PASSWORD`, `SESSION_SECRET` (`openssl rand -base64 32`) и `DOMAIN` — поддомен с A-записью на IP VPS (например `hh.example.ru`). `HTTP_PORT`/`HTTPS_PORT` не задавать. `USER_AGENT` оставить по умолчанию (браузерный Chrome).
+4. Открыть в файрволе Timeweb (и `ufw`, если включён) 80/tcp и 443/tcp (+443/udp для HTTP/3). Порт 8000 открывать не нужно.
+5. `docker compose up -d --build && docker compose logs -f app`, затем открыть `https://<DOMAIN>`: Caddy сам получит сертификат Let's Encrypt. Нет своего домена — можно взять `hh.<IP>.sslip.io` (A-запись уже есть).
+6. Обновление: `git pull && docker compose up -d --build` (данные в volume `hh-data` сохраняются).
+
+Если 80/443 заняты существующим веб-сервером (nginx и т. п.), Caddy не запускаем, а проксируем через него. На сервере создать `docker-compose.override.yml`:
+```yaml
+services:
+  app:
+    ports:
+      - '127.0.0.1:8010:8000'
+```
+и поднимать только приложение: `docker compose up -d --build app`. Важно: обычный `docker compose up -d` в этом случае тоже попытается поднять Caddy на 80 и будет конфликтовать с nginx — всегда указывайте сервис `app`.
+
+В nginx добавить vhost для поддомена (файл в `/etc/nginx/sites-available/` + симлинк в `sites-enabled`, затем `nginx -t && systemctl reload nginx`):
+```nginx
+server {
+    listen 80;
+    server_name hh.example.ru;
+
+    location / {
+        proxy_pass http://127.0.0.1:8010;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+Сертификат: `apt-get install -y certbot python3-certbot-nginx && certbot --nginx -d hh.example.ru` (порт 443 должен быть открыт). В `.env` при этом `DOMAIN` не нужен, `COOKIE_SECURE=true` остаётся.
+
+### Запуск через pm2 (без Docker и Caddy)
+Приложение слушает только `127.0.0.1:8010`, наружу отдаёт nginx (vhost выше). Конфиг — `ecosystem.config.cjs` в корне.
+
+1. Node.js 20+: `node -v`; если нет — `curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs`.
+2. В корне репозитория: `npm ci && npm run build` (shared → web → server; миграции применяются при старте сами).
+3. `.env`: `APP_PASSWORD`, `SESSION_SECRET`, `COOKIE_SECURE=true`. Остальное задаёт `ecosystem.config.cjs` (`PORT=8010`, `HOST=127.0.0.1`, `DATABASE_PATH=./data/hh.db`, `MIGRATIONS_DIR=./packages/server/drizzle`, `WEB_DIST_DIR=./packages/web/dist`). `DOMAIN`, `HTTP_PORT`, `HTTPS_PORT` не нужны.
+4. `sudo npm install -g pm2 && pm2 start ecosystem.config.cjs && pm2 startup` (выполнить выведенную команду systemd) `&& pm2 save`.
+5. Проверка: `pm2 status`, `pm2 logs hh-tracker`, `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8010/health`.
+6. Обновление: `git pull && npm ci && npm run build && pm2 restart hh-tracker`.
+
+Данные — в `./data/hh.db`, бэкапы — в `./data/backups`. Инстанс всегда один: SQLite и планировщик не рассчитаны на несколько процессов. Если раньше поднимался Docker-вариант — `docker compose down` перед запуском pm2.
+
+
 ### Доступ к интерфейсу
 1. Открыть `https://localhost:8443` (или `https://<DOMAIN>` на VPS). Сертификат локальный самоподписанный — принять предупреждение браузера (в Linux корневой CA Caddy уже добавлен в системное хранилище).
 2. Войти по паролю `APP_PASSWORD` из `.env`.
